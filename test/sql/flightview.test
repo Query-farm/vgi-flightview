@@ -1,0 +1,151 @@
+# name: test/sql/flightview.test
+# description: SQL-level tests for the flightview worker, run through DuckDB by ci/run-integration.sh
+# group: [flightview]
+
+require vgi
+
+require-env FLIGHTVIEW_WORKER
+
+require-env FLIGHTVIEW_MOCK_API
+
+statement ok
+ATTACH 'flightview' (TYPE vgi, LOCATION '{FLIGHTVIEW_WORKER}', base_url '{FLIGHTVIEW_MOCK_API}');
+
+# The mock answers 503 once for every distinct request, so each query below
+# also exercises the retry path.
+
+# ------------------------------------------------------- nonstop_destinations
+
+query TTTTT
+SELECT origin, destination, city, state, country
+FROM flightview.main.nonstop_destinations('ric')
+ORDER BY destination;
+----
+RIC	BOS	Boston	MA	US
+RIC	MCO	Orlando	FL	US
+RIC	ORD	Chicago	IL	US
+RIC	SJU	San Juan	NULL	PR
+
+# A DATE argument and a window length bind and run.
+query I
+SELECT count(*) FROM flightview.main.nonstop_destinations('RIC', departure_date := DATE '2026-12-08', days := 30);
+----
+4
+
+query T
+SELECT typeof(latitude) FROM flightview.main.nonstop_destinations('RIC') LIMIT 1;
+----
+DOUBLE
+
+# An origin the service does not serve is an error, not another airport's data.
+statement error
+SELECT * FROM flightview.main.nonstop_destinations('AMS');
+----
+<REGEX>:.*does not serve origin AMS.*
+
+# HTTP failures name the status code.
+statement error
+SELECT * FROM flightview.main.nonstop_destinations('ERR');
+----
+<REGEX>:.*HTTP 500.*
+
+# Argument constraints are checked at bind.
+statement error
+SELECT * FROM flightview.main.nonstop_destinations('RICH');
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM flightview.main.nonstop_destinations('RIC', days := 0);
+----
+<REGEX>:.*
+
+# base_url is an ATTACH option; a non-http value is rejected when a function runs.
+statement ok
+ATTACH 'flightview' AS flightview_bad (TYPE vgi, LOCATION '{FLIGHTVIEW_WORKER}', base_url 'ftp://example.com');
+
+statement error
+SELECT * FROM flightview_bad.main.nonstop_destinations('RIC');
+----
+<REGEX>:.*base_url ATTACH option.*
+
+statement ok
+DETACH flightview_bad;
+
+# ------------------------------------------------------------ direct_flights
+
+query TTTTTII
+SELECT airline, flight_number, departure_local::VARCHAR, arrival_local::VARCHAR, aircraft_code, duration_minutes, distance_miles
+FROM flightview.main.direct_flights('RIC', 'BOS', departure_date := DATE '2026-12-08')
+ORDER BY departure_local;
+----
+Delta Air Lines	5697	2026-12-08 06:03:00	2026-12-08 08:07:00	E75	124	472
+Jetblue Airways Corporation	1282	2026-12-08 08:45:00	2026-12-08 10:20:00	223	95	472
+
+query TT
+SELECT flight_number, operating_days::VARCHAR
+FROM flightview.main.direct_flights('RIC', 'BOS', departure_date := DATE '2026-12-08')
+ORDER BY departure_local;
+----
+5697	[Tue, Wed, Thu, Sun]
+1282	[Tue]
+
+query TT
+SELECT typeof(departure_local), typeof(effective_from)
+FROM flightview.main.direct_flights('RIC', 'BOS', departure_date := DATE '2026-12-08') LIMIT 1;
+----
+TIMESTAMP	DATE
+
+# A pair with no scheduled service returns no rows.
+query I
+SELECT count(*) FROM flightview.main.direct_flights('RIC', 'LAX');
+----
+0
+
+# LATERAL join: flights on every nonstop route. Only RIC-BOS has flights in the mock.
+query TI
+SELECT d.destination, count(f.flight_number)
+FROM flightview.main.nonstop_destinations('RIC') d,
+     LATERAL flightview.main.direct_flights(d.origin, d.destination, departure_date := DATE '2026-12-08') f
+GROUP BY d.destination ORDER BY d.destination;
+----
+BOS	2
+
+# Columns from any table work: NULL rows are skipped, duplicates and mixed case are fine,
+# and every output row stays paired with its input row.
+query TTTI
+SELECT r.label, f.origin, f.destination, count(*)
+FROM (VALUES ('a', 'RIC', 'BOS'), ('b', 'ric', 'bos'), ('c', NULL, 'BOS'), ('d', 'RIC', 'LAX')) r(label, o, d),
+     LATERAL flightview.main.direct_flights(r.o, r.d, departure_date := DATE '2026-12-08') f
+GROUP BY ALL ORDER BY ALL;
+----
+a	RIC	BOS	2
+b	RIC	BOS	2
+
+query III
+SELECT count(*), count(DISTINCT itinerary), max(leg)
+FROM (VALUES ('RIC', 'BOS')) r(o, d),
+     LATERAL flightview.main.connecting_flights(r.o, r.d, departure_date := DATE '2026-12-08');
+----
+2	1	2
+
+# A bad code in a column is an error naming the problem.
+statement error
+SELECT * FROM (VALUES ('RICH')) r(o), LATERAL flightview.main.nonstop_destinations(r.o);
+----
+<REGEX>:.*3-letter.*
+
+# -------------------------------------------------------- connecting_flights
+
+query IITTTTT
+SELECT itinerary, leg, route, origin, destination, flight_number, departure_local::VARCHAR
+FROM flightview.main.connecting_flights('RIC', 'BOS', departure_date := DATE '2026-12-08')
+ORDER BY itinerary, leg;
+----
+1	1	RIC-LGA-BOS	RIC	LGA	5651	2026-12-08 06:00:00
+1	2	RIC-LGA-BOS	LGA	BOS	5853	2026-12-08 09:00:00
+
+query I
+SELECT max(itinerary_minutes) FROM flightview.main.connecting_flights('RIC', 'BOS', departure_date := DATE '2026-12-08');
+----
+265

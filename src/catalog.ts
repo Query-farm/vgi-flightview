@@ -1,17 +1,17 @@
 /**
  * Assemble the functions into the catalog DuckDB attaches.
  *
- * To add a function: write it (see `greet.ts` / `sequence.ts` /
- * `fetch_items.ts`), then add it to `FUNCTIONS` below.
+ * To add a function: write it (see `destinations.ts` / `flights.ts`), then add
+ * it to `FUNCTIONS` below.
  */
 
-import type { CatalogDescriptor, VgiFunction } from "@query-farm/vgi";
-import { API_SECRET_TYPE, fetchItems } from "./fetch_items.ts";
-import { greet, greetWithStyle } from "./greet.ts";
+import { type CatalogDescriptor, utf8, type VgiFunction } from "@query-farm/vgi";
+import { nonstopDestinations } from "./destinations.ts";
+import { connectingFlights, directFlights } from "./flights.ts";
+import { BASE_URL_OPTION, DEFAULT_BASE_URL } from "./flightview_api.ts";
 import { CATALOG_COMMENT, CATALOG_NAME, CATALOG_TAGS, SCHEMA_COMMENT, SCHEMA_TAGS, SOURCE_URL } from "./meta.ts";
-import { sequenceTable } from "./sequence.ts";
 
-export const FUNCTIONS: VgiFunction[] = [greet, greetWithStyle, sequenceTable, fetchItems];
+export const FUNCTIONS: VgiFunction[] = [nonstopDestinations, directFlights, connectingFlights];
 
 interface Example {
   description: string;
@@ -46,7 +46,15 @@ export const CATALOG: CatalogDescriptor = {
   comment: CATALOG_COMMENT,
   sourceUrl: SOURCE_URL,
   tags: CATALOG_TAGS,
-  secretTypes: [API_SECRET_TYPE],
+  attachOptions: [
+    {
+      name: BASE_URL_OPTION,
+      description:
+        "Root URL of the FlightView RouteMapper services. Defaults to the public endpoint; set it to use a proxy or a mock.",
+      type: utf8(),
+      default: DEFAULT_BASE_URL,
+    },
+  ],
   schemas: [
     {
       path: ["main"],

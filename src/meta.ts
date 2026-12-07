@@ -12,19 +12,22 @@
 
 import { field, type VgiDataType, type VgiField } from "@query-farm/vgi";
 
-export const CATALOG_NAME = "starter";
+export const CATALOG_NAME = "flightview";
 export const VERSION = "0.1.0";
 
-export const SOURCE_URL = "https://github.com/Query-farm/vgi-starter-typescript";
+export const SOURCE_URL = "https://github.com/Query-farm/vgi-flightview";
 
 /**
  * Categories group functions in docs and agent tools. Every object's
  * `vgi.category` must name one of these.
  */
 export const SCHEMA_CATEGORIES = [
-  { name: "text", title: "Text", description: "Functions that build or transform strings." },
-  { name: "generators", title: "Generators", description: "Table functions that generate rows." },
-  { name: "api", title: "REST APIs", description: "Table functions that read from HTTP APIs." },
+  { name: "routes", title: "Routes", description: "Which airports are served nonstop from an origin." },
+  {
+    name: "schedules",
+    title: "Schedules",
+    description: "Scheduled flights and connecting itineraries between airports.",
+  },
 ] as const;
 
 export type Category = (typeof SCHEMA_CATEGORIES)[number]["name"];
@@ -62,76 +65,83 @@ export function column(name: string, type: VgiDataType, comment: string, nullabl
 }
 
 export const CATALOG_DOC_LLM =
-  "An example VGI worker generated from the Query.Farm starter template. It shows the three shapes " +
-  "most workers need: a vectorized scalar function with an overload, a deterministic table " +
-  "function with a named default argument, and a table function that pages through a REST API with " +
-  "retries and an optional bearer token taken from a DuckDB secret or an environment variable. " +
-  "Replace them with your own functions; keep the metadata complete so agents can discover and " +
-  "call them.";
+  "Airline route and schedule data in SQL, read live from FlightView's RouteMapper services (OAG " +
+  "schedule data). `nonstop_destinations(origin, departure_date := NULL, days := 7)` lists the " +
+  "airports served nonstop from an origin during a date window. `direct_flights(origin, " +
+  "destination, departure_date := NULL)` lists the scheduled nonstop flights between two airports " +
+  "on a day: airline, flight number, local departure and arrival times, aircraft, operating days " +
+  "and schedule period. `connecting_flights(origin, destination, departure_date := NULL)` lists " +
+  "connecting itineraries one row per leg. Airports are 3-letter IATA codes. Results are published " +
+  "schedules (no fares, seat availability or live status). If FlightView answers for a different " +
+  "airport than requested, the function raises an error instead of returning wrong rows.";
 
 export const CATALOG_DOC_MD =
-  "# VGI starter worker\n\n" +
-  "**An example [VGI](https://query.farm/vgi) worker that brings custom functions into DuckDB " +
-  "SQL.** It was generated from the Query.Farm starter template and is meant to be renamed and " +
-  "rewritten: every function here demonstrates one pattern you will reuse, from vectorized scalars " +
-  "and streaming table functions to a REST API reader that retries politely and reads a bearer " +
-  "token from a DuckDB secret or the environment.\n\n" +
-  "The worker speaks [Apache Arrow](https://arrow.apache.org/) to [DuckDB](https://duckdb.org/) " +
-  "over stdin/stdout, a Unix socket, or HTTP, so the same code runs as a local subprocess or a " +
-  "hosted service. See the " +
-  "[VGI documentation](https://query.farm/vgi/docs/) to learn more.";
+  "# FlightView routes and schedules\n\n" +
+  "**Nonstop destinations, flight schedules and connections as DuckDB table functions.** The " +
+  "worker reads the JSON services behind [FlightView](https://www.flightview.com/)'s RouteMapper " +
+  "widget, which serves [OAG](https://www.oag.com/) airline schedule data, and returns typed rows: " +
+  "IATA codes, local departure and arrival timestamps, aircraft types, operating days and schedule " +
+  "periods.\n\n" +
+  "Responses are cached for an hour per worker process and requests are paced, so repeated " +
+  "queries stay polite. Schedule data only: no fares or live flight status. See the " +
+  "[VGI documentation](https://query.farm/vgi/docs/) for how workers attach to DuckDB.";
 
 // The catalog comment is the one-line description directories show: one plain
 // paragraph, no Markdown, no function list. The long overview is CATALOG_DOC_MD.
 export const CATALOG_COMMENT =
-  "An example VGI worker from the Query.Farm starter template that adds a greeting scalar, a " +
-  "sequence generator and a paginated REST API reader to DuckDB SQL. Rename it and replace them " +
-  "with your own functions.";
+  "Airline routes and flight schedules from FlightView's RouteMapper (OAG data) as DuckDB table " +
+  "functions: nonstop destinations from an airport, and nonstop or connecting flights between two airports.";
 
 export const SCHEMA_COMMENT =
-  "The starter template's example functions, one per common worker pattern: a scalar, a table " +
-  "function and a REST API reader.";
+  "Table functions for nonstop destinations, scheduled nonstop flights and connecting itineraries.";
 
 export const SCHEMA_DOC_LLM =
-  "The `main` schema holds the starter template's example functions, one per common worker " +
-  "pattern. `greet(name)` and `greet(name, style)` are vectorized scalars: use them inside a " +
-  "projection or predicate, one result per row; `style` is a constant that must be 'casual' or " +
-  "'formal'. `sequence_table(count, step := 1)` is a deterministic table function that returns " +
-  "`count` rows of `(n, squared)`; use it for demos, tests, and as a template for generators. " +
-  "`fetch_items(base_url, page_size := 100)` reads every item from a paginated JSON REST API as " +
-  "`(id, name, category, price)` rows, streaming one page per batch, retrying rate-limited " +
-  "requests, and authenticating with a `starter_api` DuckDB secret or the `STARTER_API_TOKEN` " +
-  "environment variable. Scalars cannot take named arguments; table functions can.";
+  "The `main` schema holds three table functions, all taking 3-letter IATA airport codes. " +
+  "`nonstop_destinations(origin, departure_date := NULL, days := 7)` returns one row per airport " +
+  "served nonstop from `origin` in the window (destination, city, airport_name, state, country, " +
+  "latitude, longitude). `direct_flights(origin, destination, departure_date := NULL)` returns one " +
+  "row per scheduled nonstop flight that day. `connecting_flights(origin, destination, " +
+  "departure_date := NULL)` returns connecting itineraries one row per leg, grouped by `itinerary` " +
+  "and ordered by `leg`. `departure_date` defaults to tomorrow. Times are local `TIMESTAMP`s at each " +
+  "airport. Airport arguments may be literals or columns, so nonstop_destinations can drive a LATERAL " +
+  "join into direct_flights to cover every route from an airport (one request per distinct pair). " +
+  "If FlightView answers for a different origin than requested, the function raises an error.";
 
 export const SCHEMA_DOC_MD =
   "## main\n\n" +
-  "The starter template's example functions, one per common worker pattern.\n\n" +
-  "- **Scalars** answer one question per row and slot into a projection or predicate.\n" +
-  "- **Table functions** return sets of rows, streamed to DuckDB in Arrow batches.\n" +
-  "- **REST readers** page through an HTTP API and authenticate with a DuckDB secret.";
+  "Three table functions over FlightView's RouteMapper services. All take 3-letter IATA airport " +
+  "codes and an optional travel date that defaults to tomorrow.\n\n" +
+  "- **nonstop_destinations**: where you can fly nonstop from an airport during a date window.\n" +
+  "- **direct_flights**: the nonstop timetable between two airports on a day.\n" +
+  "- **connecting_flights**: connecting itineraries between two airports, one row per leg.\n\n" +
+  "Airport arguments accept literals or columns (LATERAL joins). If FlightView answers for a different airport than requested, " +
+  "the function raises an error instead of returning another airport's data.";
 
 export const AGENT_TEST_TASKS = [
-  { name: "formal_greeting", prompt: "Using the starter worker, greet the name 'Grace' formally." },
   {
-    name: "sum_of_squares",
+    name: "nonstop_count",
     prompt:
-      "Using the starter worker, what is the sum of the squared column for the first 10 rows " +
-      "of the sequence with the default step?",
+      "Using the flightview worker, how many airports can you fly to nonstop from Richmond (RIC) " +
+      "in the week starting 2026-12-08?",
   },
   {
-    name: "stepped_sequence",
-    prompt: "List the n values of a 4-row sequence that steps by 5, in ascending order.",
+    name: "first_flight_to_boston",
+    prompt:
+      "Using the flightview worker, what is the airline and flight number of the earliest nonstop " +
+      "flight from RIC to BOS on 2026-12-08?",
   },
   {
-    name: "items_per_category",
+    name: "connection_points",
     prompt:
-      "The items API is running at https://vgi-starter-api.query-farm.services/v1. How many items does it have in each category?",
+      "Using the flightview worker, through which airports can you connect from RIC to BOS on " +
+      "2026-12-08, and what is the fastest total trip time through each?",
   },
 ];
 
 export const CATALOG_TAGS: Record<string, string> = {
-  "vgi.title": "VGI Starter Worker",
-  "vgi.subtitle": "Example DuckDB functions to rename and replace: a scalar, a table function and a REST API reader.",
+  "vgi.title": "FlightView Routes and Schedules",
+  "vgi.subtitle":
+    "Nonstop destinations, flight schedules and connections from FlightView's RouteMapper as DuckDB table functions.",
   "vgi.doc_llm": CATALOG_DOC_LLM,
   "vgi.doc_md": CATALOG_DOC_MD,
   "vgi.source_url": SOURCE_URL,
@@ -139,7 +149,7 @@ export const CATALOG_TAGS: Record<string, string> = {
   "vgi.license": "0BSD",
   "vgi.author": "Query.Farm",
   "vgi.copyright": "Copyright 2026 Query.Farm LLC",
-  "vgi.keywords": keywordsArray("vgi, duckdb, starter template, example worker, rest api, table function"),
+  "vgi.keywords": keywordsArray("vgi, duckdb, flights, airline schedules, routes, airports, iata, flightview, oag"),
   "vgi.support_contact": `${SOURCE_URL}/issues`,
   "vgi.support_policy_url": `${SOURCE_URL}#support`,
   // Public analyst tasks for `vgi-lint simulate`; private graders live in vgi-agent-tests.yaml.
@@ -147,9 +157,9 @@ export const CATALOG_TAGS: Record<string, string> = {
 };
 
 export const SCHEMA_TAGS: Record<string, string> = {
-  "vgi.title": "Starter Functions",
-  domain: "examples",
-  "vgi.keywords": keywordsArray("greeting, sequence, generator, rest api, pagination"),
+  "vgi.title": "Flightview Functions",
+  domain: "aviation",
+  "vgi.keywords": keywordsArray("nonstop destinations, flight schedules, connections, airports, airlines"),
   "vgi.doc_llm": SCHEMA_DOC_LLM,
   "vgi.doc_md": SCHEMA_DOC_MD,
   "vgi.categories": JSON.stringify(SCHEMA_CATEGORIES),

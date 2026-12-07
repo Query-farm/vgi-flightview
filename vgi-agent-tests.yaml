@@ -1,16 +1,19 @@
 # Private graders for the public vgi.agent_test_tasks in the worker's catalog metadata.
 # `vgi-lint lint --ai` runs an agent on each prompt and grades it with check_sql.
 # See https://github.com/Query-farm/vgi-lint-check (VGI920).
+# Both tasks read the live FlightView service, so answers track the current schedule.
 tasks:
-  - name: formal_greeting
-    reference_sql: SELECT starter.main.greet('Grace', 'formal') AS greeting
-  - name: sum_of_squares
-    reference_sql: SELECT sum(squared) AS total FROM starter.main.sequence_table(10)
-  - name: stepped_sequence
-    reference_sql: SELECT n FROM starter.main.sequence_table(4, step := 5) ORDER BY n
-  # Reads the public demo API (https://vgi-starter-api.query-farm.services/v1).
-  - name: items_per_category
-    check_sql: >-
-      SELECT count(*) = 3 AND sum(items) = 25
-      FROM (SELECT category, count(*) AS items
-            FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1') GROUP BY category)
+  - name: nonstop_count
+    reference_sql: >-
+      SELECT count(*) AS destinations
+      FROM flightview.main.nonstop_destinations('RIC', departure_date := DATE '2026-12-08', days := 7)
+  - name: first_flight_to_boston
+    reference_sql: >-
+      SELECT airline, flight_number
+      FROM flightview.main.direct_flights('RIC', 'BOS', departure_date := DATE '2026-12-08')
+      ORDER BY departure_local LIMIT 1
+  - name: connection_points
+    reference_sql: >-
+      SELECT split_part(route, '-', 2) AS connection, min(itinerary_minutes) AS fastest_minutes
+      FROM flightview.main.connecting_flights('RIC', 'BOS', departure_date := DATE '2026-12-08')
+      GROUP BY connection ORDER BY fastest_minutes

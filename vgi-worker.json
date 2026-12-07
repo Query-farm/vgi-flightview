@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "catalog": "flightview",
+  "worker": [
+    "bin/vgi-flightview-worker"
+  ],
+  "checks": [
+    {
+      "name": "nonstop destinations from the mock",
+      "sql": "SELECT destination, city, country FROM flightview.main.nonstop_destinations('RIC', departure_date := DATE '2026-12-08') ORDER BY destination",
+      "columns": [
+        "destination",
+        "city",
+        "country"
+      ],
+      "rows": [
+        [
+          "BOS",
+          "Boston",
+          "US"
+        ],
+        [
+          "MCO",
+          "Orlando",
+          "US"
+        ],
+        [
+          "ORD",
+          "Chicago",
+          "US"
+        ],
+        [
+          "SJU",
+          "San Juan",
+          "PR"
+        ]
+      ]
+    },
+    {
+      "name": "direct flights with typed timestamps and lists",
+      "sql": "SELECT flight_number, departure_local::VARCHAR AS dep, typeof(departure_local) AS t, operating_days::VARCHAR AS days FROM flightview.main.direct_flights('RIC', 'BOS', departure_date := DATE '2026-12-08') ORDER BY departure_local",
+      "rows": [
+        [
+          "5697",
+          "2026-12-08 06:03:00",
+          "TIMESTAMP",
+          "[Tue, Wed, Thu, Sun]"
+        ],
+        [
+          "1282",
+          "2026-12-08 08:45:00",
+          "TIMESTAMP",
+          "[Tue]"
+        ]
+      ]
+    },
+    {
+      "name": "connecting itinerary legs",
+      "sql": "SELECT itinerary, leg, origin, destination FROM flightview.main.connecting_flights('RIC', 'BOS', departure_date := DATE '2026-12-08') ORDER BY itinerary, leg",
+      "rows": [
+        [
+          1,
+          1,
+          "RIC",
+          "LGA"
+        ],
+        [
+          1,
+          2,
+          "LGA",
+          "BOS"
+        ]
+      ]
+    },
+    {
+      "name": "LATERAL join from destinations into direct flights",
+      "sql": "SELECT d.destination, count(f.flight_number) AS flights FROM flightview.main.nonstop_destinations('RIC') d, LATERAL flightview.main.direct_flights(d.origin, d.destination) f GROUP BY d.destination ORDER BY d.destination",
+      "rows": [
+        [
+          "BOS",
+          2
+        ]
+      ]
+    }
+  ],
+  "attach_options": {
+    "base_url": "http://127.0.0.1:18765"
+  }
+}

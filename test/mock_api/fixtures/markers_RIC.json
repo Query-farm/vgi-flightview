@@ -1,0 +1,242 @@
+{
+ "flightsCount": 0,
+ "status": "SUCCESS",
+ "requestDetail": {
+  "originCriteria": "RIC",
+  "originPortName": "Richmond International"
+ },
+ "results": [
+  {
+   "code": "RIC",
+   "name": "Richmond",
+   "portName": "Richmond International",
+   "latLng": {
+    "lat": 37.50527,
+    "lng": -77.31971,
+    "type": 0
+   },
+   "location": {
+    "city": {
+     "code": "RIC",
+     "latLng": {
+      "lat": 37.50527,
+      "lng": -77.31971,
+      "type": 0
+     },
+     "portType": -1,
+     "type": "C"
+    },
+    "country": {
+     "code": "US",
+     "latLng": {
+      "type": 0
+     },
+     "portType": -1,
+     "type": "CU"
+    },
+    "port": {
+     "code": "RIC",
+     "latLng": {
+      "lat": 37.50527,
+      "lng": -77.31971,
+      "type": 0
+     },
+     "portType": 0,
+     "type": "A"
+    },
+    "state": {
+     "code": "VA",
+     "latLng": {
+      "type": 0
+     },
+     "portType": -1,
+     "type": "S"
+    }
+   }
+  },
+  {
+   "code": "ORD",
+   "name": "Chicago",
+   "portName": "Chicago O'Hare International Apt",
+   "latLng": {
+    "lat": 41.9786,
+    "lng": -87.90472,
+    "type": 0
+   },
+   "location": {
+    "city": {
+     "code": "CHI",
+     "latLng": {
+      "lat": 41.87443,
+      "lng": -87.63944,
+      "type": 0
+     },
+     "portType": -1,
+     "type": "C"
+    },
+    "country": {
+     "code": "US",
+     "latLng": {
+      "type": 0
+     },
+     "portType": -1,
+     "type": "CU"
+    },
+    "port": {
+     "code": "ORD",
+     "latLng": {
+      "lat": 41.9786,
+      "lng": -87.90472,
+      "type": 0
+     },
+     "portType": 0,
+     "type": "A"
+    },
+    "state": {
+     "code": "IL",
+     "latLng": {
+      "type": 0
+     },
+     "portType": -1,
+     "type": "S"
+    }
+   }
+  },
+  {
+   "code": "BOS",
+   "name": "Boston",
+   "portName": "Boston Edward L Logan Intl Apt",
+   "latLng": {
+    "lat": 42.36444,
+    "lng": -71.00527,
+    "type": 0
+   },
+   "location": {
+    "city": {
+     "code": "BOS",
+     "latLng": {
+      "lat": 42.36666,
+      "lng": -71.0,
+      "type": 0
+     },
+     "portType": -1,
+     "type": "C"
+    },
+    "country": {
+     "code": "US",
+     "latLng": {
+      "type": 0
+     },
+     "portType": -1,
+     "type": "CU"
+    },
+    "port": {
+     "code": "BOS",
+     "latLng": {
+      "lat": 42.36444,
+      "lng": -71.00527,
+      "type": 0
+     },
+     "portType": 0,
+     "type": "A"
+    },
+    "state": {
+     "code": "MA",
+     "latLng": {
+      "type": 0
+     },
+     "portType": -1,
+     "type": "S"
+    }
+   }
+  },
+  {
+   "code": "MCO",
+   "name": "Orlando",
+   "portName": "Orlando International Apt",
+   "latLng": {
+    "lat": 28.42943,
+    "lng": -81.30888,
+    "type": 0
+   },
+   "location": {
+    "city": {
+     "code": "ORL",
+     "latLng": {
+      "lat": 28.53333,
+      "lng": -81.35,
+      "type": 0
+     },
+     "portType": -1,
+     "type": "C"
+    },
+    "country": {
+     "code": "US",
+     "latLng": {
+      "type": 0
+     },
+     "portType": -1,
+     "type": "CU"
+    },
+    "port": {
+     "code": "MCO",
+     "latLng": {
+      "lat": 28.42943,
+      "lng": -81.30888,
+      "type": 0
+     },
+     "portType": 0,
+     "type": "A"
+    },
+    "state": {
+     "code": "FL",
+     "latLng": {
+      "type": 0
+     },
+     "portType": -1,
+     "type": "S"
+    }
+   }
+  },
+  {
+   "code": "SJU",
+   "name": "San Juan",
+   "portName": "San Juan Luis Munoz Marin Intl Apt",
+   "latLng": {
+    "lat": 18.43944,
+    "lng": -66.00194,
+    "type": 0
+   },
+   "location": {
+    "city": {
+     "code": "SJU",
+     "latLng": {
+      "lat": 18.45,
+      "lng": -66.0,
+      "type": 0
+     },
+     "portType": -1,
+     "type": "C"
+    },
+    "country": {
+     "code": "PR",
+     "latLng": {
+      "type": 0
+     },
+     "portType": -1,
+     "type": "CU"
+    },
+    "port": {
+     "code": "SJU",
+     "latLng": {
+      "lat": 18.43944,
+      "lng": -66.00194,
+      "type": 0
+     },
+     "portType": 0,
+     "type": "A"
+    }
+   }
+  }
+ ]
+}

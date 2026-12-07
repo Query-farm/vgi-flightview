@@ -1,30 +1,29 @@
 #!/usr/bin/env python3
-# managed-by: vgi-starters (edit upstream in shared/, then run tools/render.py)
-"""A tiny, dependency-free paginated JSON API used by the tests.
+"""An offline stand-in for FlightView's RouteMapper services, used by the tests.
 
-``fetch_items`` (the example REST table function) is tested against this
-server, so the suite stays deterministic and runs offline.
+Serves trimmed copies of real responses from ``fixtures/`` so the suite is
+deterministic and never touches the live service.
 
-Endpoints
----------
-``GET /items?page=<n>&page_size=<m>``
-    Returns ``{"items": [...], "next_page": <n+1 or null>}`` over a fixed set
-    of 25 items.
+Endpoints (POST, JSON body like the real service)
+-------------------------------------------------
+``/DirectMarkersAirport.ashx``
+    Origin ``RIC`` returns ``markers_RIC.json``. Any other origin returns the
+    same RIC data with ``requestDetail.originCriteria = "RIC"``, which is how
+    the real service answers for an origin it does not serve. Origin ``ERR``
+    always fails with HTTP 500.
+``/Directs.ashx`` and ``/Connections.ashx``
+    ``RIC`` -> ``BOS`` returns the fixture; any other pair returns no results.
+``GET /last-request``
+    The most recent POST body, so tests can inspect what the worker sent.
 ``GET /health``
-    Returns ``{"status": "ok"}``.
+    ``{"status": "ok"}``.
 
-Behaviour switches
-------------------
-* ``MOCK_API_TOKEN`` env var: if set, every ``/items`` request must send
-  ``Authorization: Bearer <token>`` or it gets a 401.
-* ``MOCK_API_FLAKY=1`` env var (or ``?flaky=1``): the first request for each
-  page returns ``429`` with ``Retry-After: 0``, exercising the client's retry
-  path.
+``MOCK_API_FLAKY=1``: the first POST of each distinct body answers 503 with
+``Retry-After: 0``, exercising the client's retry path.
 
 Usage::
 
     python3 test/mock_api/server.py            # prints PORT:<n> once listening
-    python3 test/mock_api/server.py --port 8765
 """
 
 from __future__ import annotations
@@ -36,30 +35,34 @@ import os
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from pathlib import Path
 
-CATEGORIES = ("hardware", "software", "service")
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
-ITEMS = [
-    {
-        "id": i,
-        "name": f"item-{i:02d}",
-        "category": CATEGORIES[i % 3],
-        "price": round(1.5 * i, 2),
+
+def fixture(name: str) -> dict:
+    return json.loads((FIXTURES / name).read_text())
+
+
+_lock = threading.Lock()
+_flaky_seen: set[str] = set()
+_last_request: dict = {}
+
+
+def empty(origin: str, destination: str) -> dict:
+    return {
+        "error": None,
+        "flightsCount": 0,
+        "status": "SUCCESS",
+        "requestDetail": {"originCriteria": origin, "destinationCriteria": destination},
+        "results": [],
     }
-    for i in range(1, 26)
-]
-
-_flaky_seen: set[tuple[int, int]] = set()
-_flaky_lock = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
-    """Serve ``/items`` pages and ``/health``."""
-
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002 - stdlib signature
         """Log to stderr only, so stdout carries nothing except the ``PORT:`` line."""
-        sys.stderr.write("mock_api: " + (format % args) + "\n")
+        sys.stderr.write("mock_flightview: " + (format % args) + "\n")
 
     def _send(self, status: int, body: object, headers: dict[str, str] | None = None) -> None:
         payload = json.dumps(body).encode()
@@ -72,43 +75,48 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_GET(self) -> None:
-        """Handle GET requests."""
-        url = urlparse(self.path)
-        if url.path == "/health":
+        if self.path == "/health":
             self._send(200, {"status": "ok"})
-            return
-        if url.path != "/items":
+        elif self.path == "/last-request":
+            with _lock:
+                self._send(200, _last_request)
+        else:
             self._send(404, {"error": "not found"})
-            return
 
-        token = os.environ.get("MOCK_API_TOKEN")
-        if token and self.headers.get("Authorization") != f"Bearer {token}":
-            self._send(401, {"error": "missing or invalid bearer token"})
-            return
-
-        query = parse_qs(url.query)
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length).decode()
         try:
-            page = int(query.get("page", ["1"])[0])
-            page_size = int(query.get("page_size", ["10"])[0])
-        except ValueError:
-            self._send(400, {"error": "page and page_size must be integers"})
+            body = json.loads(raw)
+        except json.JSONDecodeError:
+            self._send(400, {"error": "body must be JSON"})
             return
-        if page < 1 or not 1 <= page_size <= 1000:
-            self._send(400, {"error": "page must be >= 1 and page_size in [1, 1000]"})
-            return
-
-        if os.environ.get("MOCK_API_FLAKY") == "1" or query.get("flaky", ["0"])[0] == "1":
-            with _flaky_lock:
-                key = (page, page_size)
+        with _lock:
+            _last_request.clear()
+            _last_request.update({"path": self.path, "body": body})
+            if os.environ.get("MOCK_API_FLAKY") == "1":
+                key = self.path + raw
                 if key not in _flaky_seen:
                     _flaky_seen.add(key)
-                    self._send(429, {"error": "slow down"}, {"Retry-After": "0"})
+                    self._send(503, {"error": "try again"}, {"Retry-After": "0"})
                     return
 
-        start = (page - 1) * page_size
-        chunk = ITEMS[start : start + page_size]
-        next_page = page + 1 if start + page_size < len(ITEMS) else None
-        self._send(200, {"items": chunk, "next_page": next_page})
+        origin = body.get("originCriteria")
+        destination = body.get("destinationCriteria")
+        if origin == "ERR":
+            self._send(500, {"error": "internal error"})
+            return
+        endpoint = self.path.rstrip("/").rsplit("/", 1)[-1]
+        if endpoint == "DirectMarkersAirport.ashx":
+            self._send(200, fixture("markers_RIC.json"))
+        elif endpoint == "Directs.ashx":
+            pair = (origin, destination) == ("RIC", "BOS")
+            self._send(200, fixture("directs_RIC_BOS.json") if pair else empty(origin, destination))
+        elif endpoint == "Connections.ashx":
+            pair = (origin, destination) == ("RIC", "BOS")
+            self._send(200, fixture("connections_RIC_BOS.json") if pair else empty(origin, destination))
+        else:
+            self._send(404, {"error": "not found"})
 
 
 def main() -> None:

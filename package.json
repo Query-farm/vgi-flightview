@@ -2,7 +2,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A VGI worker for DuckDB, generated from the Query.Farm VGI starter template.",
+  "description": "Airline routes and flight schedules from FlightView (OAG data) as DuckDB table functions, via VGI.",
   "license": "0BSD",
   "scripts": {
     "typecheck": "tsc --noEmit",

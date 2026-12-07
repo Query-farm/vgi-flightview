@@ -13,5 +13,8 @@
   "optional_files": [
     ".github/workflows/nightly.yml",
     ".github/dependabot.yml"
-  ]
+  ],
+  "name": "flightview",
+  "repo": "Query-farm/vgi-flightview",
+  "initialized": "2026-12-07"
 }

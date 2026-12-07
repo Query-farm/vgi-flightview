@@ -1,13 +1,13 @@
 /**
  * The worker entry point.
  *
- *   bin/vgi-starter-worker                      # stdio: what DuckDB launches by default
- *   bin/vgi-starter-worker --http --port 8000   # HTTP: for Docker / hosted deploys
- *   bin/vgi-starter-worker --help
+ *   bin/vgi-flightview-worker                      # stdio: what DuckDB launches by default
+ *   bin/vgi-flightview-worker --http --port 8000   # HTTP: for Docker / hosted deploys
+ *   bin/vgi-flightview-worker --help
  *
  * Attach it from DuckDB:
  *
- *   ATTACH 'starter' (TYPE vgi, LOCATION '/abs/path/to/bin/vgi-starter-worker');
+ *   ATTACH 'flightview' (TYPE vgi, LOCATION '/abs/path/to/bin/vgi-flightview-worker');
  */
 
 import { CATALOG } from "./catalog.ts";
